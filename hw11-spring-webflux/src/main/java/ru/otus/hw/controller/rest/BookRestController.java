@@ -12,12 +12,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import ru.otus.hw.dto.BookCreateDto;
 import ru.otus.hw.dto.BookResponseDto;
 import ru.otus.hw.dto.BookUpdateDto;
 import ru.otus.hw.services.BookService;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/books")
@@ -27,31 +27,35 @@ public class BookRestController {
     private final BookService bookService;
 
     @GetMapping
-    public List<BookResponseDto> getAllBooks() {
+    public Flux<BookResponseDto> getAllBooks() {
         return bookService.findAll();
     }
 
     @GetMapping("/{id}")
-    public BookResponseDto getBookById(@PathVariable long id) {
+    public Mono<BookResponseDto> getBookById(@PathVariable long id) {
         return bookService.findById(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public BookResponseDto createBook(@Valid @RequestBody BookCreateDto bookCreateDto) {
-        return bookService.insert(bookCreateDto);
+    public Mono<BookResponseDto> createBook(@Valid @RequestBody Mono<BookCreateDto> bookCreateDto) {
+        return bookCreateDto.flatMap(bookService::insert);
     }
 
     @PutMapping("/{id}")
-    public BookResponseDto updateBook(@PathVariable long id, @Valid @RequestBody BookUpdateDto bookUpdateDto) {
-        bookUpdateDto.setId(id);
-        return bookService.update(bookUpdateDto);
+    public Mono<BookResponseDto> updateBook(@PathVariable long id,
+                                            @Valid @RequestBody Mono<BookUpdateDto> bookUpdateDto) {
+        return bookUpdateDto.flatMap(bookUpdateDto1 -> {
+            bookUpdateDto1.setId(id);
+            return bookService.update(bookUpdateDto1);
+        });
+
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteBook(@PathVariable long id) {
-        bookService.deleteById(id);
+    public Mono<Void> deleteBook(@PathVariable long id) {
+        return bookService.deleteById(id);
     }
 
 

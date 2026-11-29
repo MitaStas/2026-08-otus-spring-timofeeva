@@ -1,26 +1,21 @@
 package ru.otus.hw.repositories;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.data.r2dbc.repository.Modifying;
+import org.springframework.data.r2dbc.repository.Query;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import ru.otus.hw.models.Comment;
 
-import java.util.List;
-import java.util.Optional;
+public interface CommentRepository extends ReactiveCrudRepository<Comment, Long> {
 
-public interface CommentRepository extends JpaRepository<Comment, Long> {
+    Mono<Comment> findById(long id);
 
-    @Query("""
-            select c
-            from Comment c
-            join fetch c.book
-            where c.id = :id""")
-    Optional<Comment> findById(@Param("id") long id);
+    Mono<Comment> findByIdAndBookId(long id, long bookId);
 
-    @Query("""
-            select c
-            from Comment c
-            join fetch c.book
-            where c.book.id = :bookId""")
-    List<Comment> findByBookId(@Param("bookId") long bookId);
+    @Modifying
+    @Query("delete from comments where id = :commentId and book_id = :bookId")
+    Mono<Integer> deleteByIdAndBookId(long commentId, long bookId);
+
+    Flux<Comment> findByBookId(long bookId);
 }

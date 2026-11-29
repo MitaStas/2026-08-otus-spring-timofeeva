@@ -1,18 +1,18 @@
 package ru.otus.hw.dto;
 
-import java.util.List;
+import java.util.Set;
 
 public interface BookDto {
     String getTitle();
 
     Long getAuthorId();
 
-    List<Long> getGenreIds();
+    Set<Long> getGenreIds();
 
     void setTitle(String title);
 
     void setAuthorId(Long authorId);
 
-    void setGenreIds(List<Long> genreIds);
+    void setGenreIds(Set<Long> genreIds);
 
 }

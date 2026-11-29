@@ -1,5 +1,6 @@
 package ru.otus.hw.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -8,13 +9,14 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
+import java.util.Set;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class BookCreateDto implements BookDto {
 
+    @NotBlank(message = "Не должно быть пустым")
     @Size(min = 1, max = 100, message = "Длина наименования должна быть от 1 до 100")
     private String title;
 
@@ -23,6 +25,6 @@ public class BookCreateDto implements BookDto {
     private Long authorId;
 
     @NotEmpty(message = "Выберите хотя бы один жанр")
-    private List<Long> genreIds = List.of();
+    private Set<Long> genreIds = Set.of();
 
 }

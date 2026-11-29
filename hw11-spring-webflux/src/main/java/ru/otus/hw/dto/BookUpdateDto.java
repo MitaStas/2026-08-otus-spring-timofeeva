@@ -9,7 +9,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
+import java.util.Set;
 
 @Data
 @AllArgsConstructor
@@ -27,5 +27,5 @@ public class BookUpdateDto implements BookDto {
     private Long authorId;
 
     @NotEmpty(message = "Выберите хотя бы один жанр")
-    private List<Long> genreIds = List.of();
+    private Set<Long> genreIds = Set.of();
 }

@@ -1,18 +1,21 @@
 package ru.otus.hw.services;
 
-import ru.otus.hw.models.Author;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import ru.otus.hw.dto.AuthorDto;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 
 public interface AuthorService {
-    Optional<Author> findById(long id);
+    Mono<AuthorDto> findById(long id);
 
-    List<Author> findAll();
+    Flux<AuthorDto> findAll();
 
-    Author insert(String fullName);
+    Flux<AuthorDto> findAllById(Set<Long> ids);
 
-    Author update(long id, String fullName);
+    Mono<AuthorDto> insert(String fullName);
 
-    void deleteById(long id);
+    Mono<AuthorDto> update(long id, String fullName);
+
+    Mono<Void> deleteById(long id);
 }

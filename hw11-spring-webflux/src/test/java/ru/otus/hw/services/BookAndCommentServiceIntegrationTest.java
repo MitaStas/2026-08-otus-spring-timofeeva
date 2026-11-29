@@ -1,25 +1,19 @@
 package ru.otus.hw.services;
 
-import jakarta.persistence.EntityManager;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.transaction.support.TransactionTemplate;
-import ru.otus.hw.dto.GenreDto;
-import ru.otus.hw.exceptions.NotFoundException;
-import ru.otus.hw.models.Author;
-import ru.otus.hw.models.Book;
-import ru.otus.hw.models.Comment;
-import ru.otus.hw.models.Genre;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import ru.otus.hw.dto.BookCreateDto;
+import ru.otus.hw.dto.CommentDto;
+import ru.otus.hw.exceptions.EntityNotFoundException;
 
-import java.util.List;
+import java.util.Set;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("Интеграционные тесты сервисов книг и комментариев")
-@SpringBootTest(properties = "spring.shell.interactive.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class BookAndCommentServiceIntegrationTest {
 
     @Autowired
@@ -28,53 +22,25 @@ class BookAndCommentServiceIntegrationTest {
     @Autowired
     private CommentService commentService;
 
-    @Autowired
-    private EntityManager entityManager;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
-
-    private Fixture fixture;
-
-    @BeforeEach
-    void setUp() {
-        fixture = transactionTemplate.execute(status -> {
-            var author = new Author(0, "Service author");
-            var genre = new Genre(0, "Service genre");
-            entityManager.persist(author);
-            entityManager.persist(genre);
-
-            var book = new Book(0, "Service book", author, List.of(genre));
-            entityManager.persist(book);
-
-            var comment = new Comment(0, "Service comment", book);
-            entityManager.persist(comment);
-            entityManager.flush();
-            return new Fixture(book.getId(), comment.getId());
-        });
+    @Test
+    void shouldAssembleBookResponseFromReactiveRepositories() {
+        StepVerifier.create(bookService.findById(1L))
+                .assertNext(book -> {
+                    assertThat(book.getAuthor().getFullName()).isEqualTo("Михаил Булгаков");
+                    assertThat(book.getGenres()).hasSize(3);
+                })
+                .verifyComplete();
     }
 
     @Test
-    void shouldAllowUsingBookRelationsAfterServiceTransaction() {
-        var book = bookService.findById(fixture.bookId());
-        assertThatCode(() -> book.getAuthor().getFullName()).doesNotThrowAnyException();
-        assertThatCode(() -> book.getGenres().get(0).getName()).doesNotThrowAnyException();
-        assertThat(book.getAuthor().getFullName()).isEqualTo("Service author");
-        assertThat(book.getGenres()).extracting(GenreDto::getName).containsExactly("Service genre");
-    }
+    void shouldDeleteBookAndCascadeToComments() {
+        Mono<CommentDto> deletedComment = bookService.insert(new BookCreateDto(
+                        "Book for cascade test", 1L, Set.of(1L)))
+                .flatMap(book -> commentService.addComment(book.getId(), Mono.just(new CommentDto(0L, "Comment")))
+                        .flatMap(comment -> bookService.deleteById(book.getId()).thenReturn(comment)));
 
-    @Test
-    void shouldDeleteBookAndComment() {
-        bookService.deleteById(fixture.bookId);
-        var comments = commentService.findByBookId(fixture.bookId);
-        assertThatThrownBy(() -> bookService.findById(fixture.bookId))
-                .isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> commentService.findById(fixture.commentId))
-                .isInstanceOf(NotFoundException.class);
-        assertThat(comments).isEmpty();
-    }
-
-    private record Fixture(long bookId,
-                           long commentId) {
+        StepVerifier.create(deletedComment.flatMap(comment -> commentService.findById(comment.getId())))
+                .expectError(EntityNotFoundException.class)
+                .verify();
     }
 }

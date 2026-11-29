@@ -4,36 +4,30 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import ru.otus.hw.controller.rest.AuthorRestController;
-import ru.otus.hw.models.Author;
 import ru.otus.hw.dto.AuthorDto;
 import ru.otus.hw.services.AuthorService;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doThrow;
-import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(AuthorRestController.class)
+@WebFluxTest(AuthorRestController.class)
+@Import(GlobalExceptionHandler.class)
 class AuthorRestControllerTest {
 
     @Autowired
-    private MockMvc mockMvc;
+    private WebTestClient webTestClient;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -42,76 +36,83 @@ class AuthorRestControllerTest {
     private AuthorService authorService;
 
     @Test
-    void shouldReturnAllAuthors() throws Exception {
-        when(authorService.findAll()).thenReturn(List.of(author()));
-        mockMvc.perform(get("/api/authors"))
-                .andExpect(status().isOk())
-                .andExpect(content().json(asJson(List.of(new AuthorDto(1L, "Author")))));
+    void shouldReturnAllAuthors() throws JsonProcessingException {
+        when(authorService.findAll()).thenReturn(Flux.just(author()));
+        webTestClient.get().uri("/api/authors")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json(asJson(List.of(new AuthorDto(1L, "Author"))));
     }
 
     @Test
-    void shouldReturnAuthorById() throws Exception {
-        when(authorService.findById(1L)).thenReturn(Optional.of(author()));
-        mockMvc.perform(get("/api/authors/{id}", 1))
-                .andExpect(status().isOk())
-                .andExpect(content().json(asJson(new AuthorDto(1L, "Author"))));
+    void shouldReturnAuthorById() throws JsonProcessingException {
+        when(authorService.findById(1L)).thenReturn(Mono.just(author()));
+        webTestClient.get().uri("/api/authors/{id}", 1)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json(asJson(author()));
     }
 
     @Test
-    void shouldCreateAuthor() throws Exception {
-        when(authorService.insert(anyString())).thenReturn(author());
-        mockMvc.perform(post("/api/authors")
-                        .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"fullName":"Author"}
-                                """))
-                .andExpect(status().isCreated())
-                .andExpect(content().json(asJson(new AuthorDto(1L, "Author"))));
+    void shouldCreateAuthor() throws JsonProcessingException {
+        when(authorService.insert("Author")).thenReturn(Mono.just(author()));
+        webTestClient.post().uri("/api/authors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AuthorDto(0L, "Author"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody().json(asJson(author()));
+
         verify(authorService).insert("Author");
     }
 
     @Test
-    void shouldReturnValidationErrorWhenAuthorNameIsBlank() throws Exception {
-        mockMvc.perform(post("/api/authors")
-                        .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"fullName":""}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().json(asJson(Map.of("fullName", "Не должно быть пустым"))));
+    void shouldReturnValidationErrorWhenAuthorNameIsBlank() throws JsonProcessingException {
+        webTestClient.post().uri("/api/authors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AuthorDto(0L, ""))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody().json(asJson(Map.of("fullName", "Не должно быть пустым")));
     }
 
     @Test
-    void shouldUpdateAuthor() throws Exception {
-        when(authorService.update(1L, "New Author")).thenReturn(new Author(1L, "New Author"));
-        mockMvc.perform(put("/api/authors/{id}", 1)
-                        .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"fullName":"New Author"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(content().json(asJson(new AuthorDto(1L, "New Author"))));
+    void shouldUpdateAuthor() throws JsonProcessingException {
+        AuthorDto updated = new AuthorDto(1L, "New Author");
+        when(authorService.update(1L, "New Author")).thenReturn(Mono.just(updated));
+        webTestClient.put().uri("/api/authors/{id}", 1)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AuthorDto(0L, "New Author"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json(asJson(updated));
+
         verify(authorService).update(1L, "New Author");
     }
 
     @Test
-    void shouldDeleteAuthor() throws Exception {
-        mockMvc.perform(delete("/api/authors/{id}", 1))
-                .andExpect(status().isNoContent());
+    void shouldDeleteAuthor() {
+        when(authorService.deleteById(1L)).thenReturn(Mono.empty());
+        webTestClient.delete().uri("/api/authors/{id}", 1)
+                .exchange()
+                .expectStatus().isNoContent();
+
         verify(authorService).deleteById(1L);
     }
 
     @Test
-    void shouldReturnConflictWhenAuthorCannotBeDeleted() throws Exception {
-        doThrow(new DataIntegrityViolationException("In use")).when(authorService).deleteById(1L);
-        mockMvc.perform(delete("/api/authors/{id}", 1))
-                .andExpect(status().isConflict())
-                .andExpect(content().json(asJson(Map.of("error",
-                        "Невозможно удалить сущность: она используется в одной или нескольких книгах"))));
+    void shouldReturnConflictWhenAuthorCannotBeDeleted() throws JsonProcessingException {
+        when(authorService.deleteById(1L))
+                .thenReturn(Mono.error(new DataIntegrityViolationException("In use")));
+        webTestClient.delete().uri("/api/authors/{id}", 1)
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody().json(asJson(Map.of("error",
+                        "Невозможно удалить сущность: она используется в одной или нескольких книгах")));
     }
 
-    private Author author() {
-        return new Author(1L, "Author");
+    private AuthorDto author() {
+        return new AuthorDto(1L, "Author");
     }
 
     private String asJson(Object value) throws JsonProcessingException {

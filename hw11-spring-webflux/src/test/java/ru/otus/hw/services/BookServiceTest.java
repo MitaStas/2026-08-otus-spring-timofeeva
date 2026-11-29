@@ -6,24 +6,24 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import ru.otus.hw.dto.AuthorDto;
 import ru.otus.hw.dto.BookCreateDto;
 import ru.otus.hw.dto.BookUpdateDto;
+import ru.otus.hw.dto.GenreDto;
 import ru.otus.hw.exceptions.EntityNotFoundException;
-import ru.otus.hw.exceptions.NotFoundException;
-import ru.otus.hw.models.Author;
 import ru.otus.hw.models.Book;
 import ru.otus.hw.models.Genre;
-import ru.otus.hw.repositories.AuthorRepository;
+import ru.otus.hw.repositories.BookGenreCustomRepository;
 import ru.otus.hw.repositories.BookRepository;
-import ru.otus.hw.repositories.GenreRepository;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,117 +32,117 @@ import static org.mockito.Mockito.when;
 class BookServiceTest {
 
     @Mock
-    private AuthorRepository authorRepository;
+    private AuthorService authorService;
 
     @Mock
-    private GenreRepository genreRepository;
+    private GenreService genreService;
 
     @Mock
     private BookRepository bookRepository;
+
+    @Mock
+    private BookGenreCustomRepository bookGenreCustomRepository;
 
     @InjectMocks
     private BookServiceImpl bookService;
 
     @Test
     void shouldFindBookById() {
-        var book = book(1, "Book", author(1), List.of(genre(1)));
-        when(bookRepository.findById(1L)).thenReturn(Optional.of(book));
-        var result = bookService.findById(1L);
-        assertThat(result.getId()).isEqualTo(1);
-        assertThat(result.getTitle()).isEqualTo("Book");
-        assertThat(result.getAuthor().getFullName()).isEqualTo("Author 1");
-        assertThat(result.getGenres()).extracting("name").containsExactly("Genre 1");
-        verify(bookRepository).findById(1L);
+        Book book = book(1L, "Book", 1L);
+        when(bookRepository.findById(1L)).thenReturn(Mono.just(book));
+        when(authorService.findById(1L)).thenReturn(Mono.just(author(1L)));
+        when(genreService.findAllByBookId(1L)).thenReturn(Flux.just(genreDto(1L)));
+
+        StepVerifier.create(bookService.findById(1L))
+                .assertNext(dto -> {
+                    assertThat(dto.getTitle()).isEqualTo("Book");
+                    assertThat(dto.getAuthor().getFullName()).isEqualTo("Author 1");
+                    assertThat(dto.getGenres()).extracting("name").containsExactly("Genre 1");
+                })
+                .verifyComplete();
     }
 
     @Test
-    void shouldThrowWhenBookIsNotFoundById() {
-        when(bookRepository.findById(42L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> bookService.findById(42L)).isInstanceOf(NotFoundException.class);
+    void shouldLoadBookListWithoutPerBookQueries() {
+        Book first = book(1L, "First", 1L);
+        Book second = book(2L, "Second", 2L);
+        when(bookRepository.findAll()).thenReturn(Flux.just(first, second));
+        when(authorService.findAllById(Set.of(1L, 2L))).thenReturn(Flux.just(author(1L), author(2L)));
+        when(bookGenreCustomRepository.findAllByBookIds(any())).thenReturn(Flux.just(
+                new BookGenreCustomRepository.BookGenreRow(1L, genre(1L)),
+                new BookGenreCustomRepository.BookGenreRow(2L, genre(2L))));
+
+        StepVerifier.create(bookService.findAll())
+                .assertNext(dto -> assertThat(dto.getGenres()).hasSize(1))
+                .assertNext(dto -> assertThat(dto.getAuthor().getId()).isEqualTo(2L))
+                .verifyComplete();
+
+        verify(authorService, never()).findById(anyLong());
+        verify(genreService, never()).findAllByBookId(anyLong());
+        verify(authorService).findAllById(Set.of(1L, 2L));
+        verify(bookGenreCustomRepository).findAllByBookIds(Set.of(1L, 2L));
     }
 
     @Test
-    void shouldFindAllBooks() {
-        when(bookRepository.findAll()).thenReturn(List.of(
-                book(1, "First", author(1), List.of(genre(1))),
-                book(2, "Second", author(2), List.of(genre(2)))));
-        var result = bookService.findAll();
-        assertThat(result).extracting("title").containsExactly("First", "Second");
-        verify(bookRepository).findAll();
+    void shouldInsertBookAndSaveGenreLinks() {
+        BookCreateDto request = new BookCreateDto("New book", 1L, Set.of(2L, 3L));
+        when(authorService.findById(1L)).thenReturn(Mono.just(author(1L)));
+        when(genreService.findAllById(Set.of(2L, 3L)))
+                .thenReturn(Flux.just(genreDto(2L), genreDto(3L)));
+        when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> {
+            Book saved = invocation.getArgument(0);
+            saved.setId(7L);
+            return Mono.just(saved);
+        });
+        when(bookGenreCustomRepository.replaceGenres(7L, Set.of(2L, 3L))).thenReturn(Mono.empty());
+
+        StepVerifier.create(bookService.insert(request))
+                .assertNext(dto -> {
+                    assertThat(dto.getId()).isEqualTo(7L);
+                    assertThat(dto.getGenres()).hasSize(2);
+                })
+                .verifyComplete();
+
+        ArgumentCaptor<Book> captor = ArgumentCaptor.forClass(Book.class);
+        verify(bookRepository).save(captor.capture());
+        assertThat(captor.getValue().getAuthorId()).isEqualTo(1L);
+        verify(bookGenreCustomRepository).replaceGenres(7L, Set.of(2L, 3L));
     }
 
     @Test
-    void shouldInsertBookWithExistingAuthorAndGenres() {
-        var request = new BookCreateDto("New book", 1L, List.of(2L, 3L));
-        when(authorRepository.findById(1L)).thenReturn(Optional.of(author(1)));
-        when(genreRepository.findAllById(anySet())).thenReturn(List.of(genre(2), genre(3)));
-        when(bookRepository.save(any(Book.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        var result = bookService.insert(request);
-        var bookCaptor = ArgumentCaptor.forClass(Book.class);
-        verify(bookRepository).save(bookCaptor.capture());
-        assertThat(bookCaptor.getValue().getTitle()).isEqualTo("New book");
-        assertThat(bookCaptor.getValue().getAuthor()).isEqualTo(author(1));
-        assertThat(bookCaptor.getValue().getGenres()).containsExactly(genre(2), genre(3));
-        assertThat(result.getTitle()).isEqualTo("New book");
+    void shouldRejectMissingBookAndAuthor() {
+        when(bookRepository.findById(42L)).thenReturn(Mono.empty());
+        when(authorService.findById(7L)).thenReturn(Mono.error(new EntityNotFoundException("Author not found")));
+        when(genreService.findAllById(Set.of(1L)))
+                .thenReturn(Flux.just(genreDto(1L)));
+
+        StepVerifier.create(bookService.update(new BookUpdateDto(42L, "Book", 1L, Set.of(1L))))
+                .expectError(EntityNotFoundException.class)
+                .verify();
+        StepVerifier.create(bookService.insert(new BookCreateDto("Book", 7L, Set.of(1L))))
+                .expectError(EntityNotFoundException.class)
+                .verify();
+        verify(bookRepository, never()).save(any());
     }
 
-    @Test
-    void shouldRejectInsertWhenAuthorDoesNotExist() {
-        when(authorRepository.findById(42L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> bookService.insert(new BookCreateDto("Book", 42L, List.of(1L))))
-                .isInstanceOf(EntityNotFoundException.class)
-                .hasMessage("Author with id 42 not found");
-        verify(bookRepository, never()).save(any(Book.class));
+    private AuthorDto author(long id) {
+        return new AuthorDto(id, "Author " + id);
     }
 
-    @Test
-    void shouldRejectInsertWhenAtLeastOneGenreDoesNotExist() {
-        var request = new BookCreateDto("Book", 1L, List.of(2L, 3L));
-        when(authorRepository.findById(1L)).thenReturn(Optional.of(author(1)));
-        when(genreRepository.findAllById(anySet())).thenReturn(List.of(genre(2)));
-        assertThatThrownBy(() -> bookService.insert(request)).isInstanceOf(EntityNotFoundException.class);
-        verify(bookRepository, never()).save(any(Book.class));
-    }
-
-    @Test
-    void shouldUpdateExistingBook() {
-        var existingBook = book(1, "Old title", author(1), List.of(genre(1)));
-        var request = new BookUpdateDto(1L, "Updated title", 2L, List.of(3L));
-        when(bookRepository.findById(1L)).thenReturn(Optional.of(existingBook));
-        when(authorRepository.findById(2L)).thenReturn(Optional.of(author(2)));
-        when(genreRepository.findAllById(anySet())).thenReturn(List.of(genre(3)));
-        when(bookRepository.save(existingBook)).thenReturn(existingBook);
-        var result = bookService.update(request);
-        assertThat(result.getTitle()).isEqualTo("Updated title");
-        assertThat(existingBook.getAuthor()).isEqualTo(author(2));
-        assertThat(existingBook.getGenres()).containsExactly(genre(3));
-        verify(bookRepository).save(existingBook);
-    }
-
-    @Test
-    void shouldRejectUpdateWhenBookDoesNotExist() {
-        var request = new BookUpdateDto(42L, "Title", 1L, List.of(1L));
-        when(bookRepository.findById(42L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> bookService.update(request))
-                .isInstanceOf(EntityNotFoundException.class)
-                .hasMessage("Book with id 42 not found");
-    }
-
-    @Test
-    void shouldDeleteBookById() {
-        bookService.deleteById(1L);
-        verify(bookRepository).deleteById(1L);
-    }
-
-    private Author author(long id) {
-        return new Author(id, "Author " + id);
+    private GenreDto genreDto(long id) {
+        return new GenreDto(id, "Genre " + id);
     }
 
     private Genre genre(long id) {
         return new Genre(id, "Genre " + id);
     }
 
-    private Book book(long id, String title, Author author, List<Genre> genres) {
-        return new Book(id, title, author, genres);
+    private Book book(long id, String title, long authorId) {
+        Book book = new Book();
+        book.setId(id);
+        book.setTitle(title);
+        book.setAuthorId(authorId);
+        return book;
     }
+
 }

@@ -1,17 +1,23 @@
 package ru.otus.hw.services;
 
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import ru.otus.hw.dto.GenreDto;
 
-import java.util.List;
+import java.util.Set;
 
 public interface GenreService {
-    GenreDto findById(long id);
+    Mono<GenreDto> findById(long id);
 
-    List<GenreDto> findAll();
+    Flux<GenreDto> findAll();
 
-    GenreDto insert(String name);
+    Flux<GenreDto> findAllById(Set<Long> genresIds);
 
-    GenreDto update(long id, String name);
+    Flux<GenreDto> findAllByBookId(Long bookId);
 
-    void deleteById(long id);
+    Mono<GenreDto> insert(Mono<GenreDto> genreDtoMono);
+
+    Mono<GenreDto> update(Mono<GenreDto> genreDtoMono);
+
+    Mono<Void> deleteById(long id);
 }

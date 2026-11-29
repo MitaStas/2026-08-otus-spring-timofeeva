@@ -1,19 +1,19 @@
 package ru.otus.hw.services;
 
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import ru.otus.hw.dto.CommentDto;
 
-import java.util.List;
-
 public interface CommentService {
-    CommentDto findById(long id);
+    Mono<CommentDto> findById(long id);
 
-    List<CommentDto> findAll();
+    Flux<CommentDto> findAll();
 
-    List<CommentDto> findByBookId(long bookId);
+    Flux<CommentDto> findByBookId(long bookId);
 
-    CommentDto addComment(long bookId, String commentText);
+    Mono<CommentDto> addComment(long bookId, Mono<CommentDto> commentText);
 
-    CommentDto update(long id, String text);
+    Mono<CommentDto> update(long id, String text);
 
-    void deleteById(long id);
+    Mono<Void> deleteByBookIdAndId(long bookId, long commentId);
 }

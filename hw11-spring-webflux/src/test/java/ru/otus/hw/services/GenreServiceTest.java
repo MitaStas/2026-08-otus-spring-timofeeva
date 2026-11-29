@@ -2,19 +2,18 @@ package ru.otus.hw.services;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.otus.hw.exceptions.NotFoundException;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import ru.otus.hw.dto.GenreDto;
+import ru.otus.hw.exceptions.EntityNotFoundException;
 import ru.otus.hw.models.Genre;
 import ru.otus.hw.repositories.GenreRepository;
 
-import java.util.List;
-import java.util.Optional;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,55 +27,43 @@ class GenreServiceTest {
     private GenreServiceImpl genreService;
 
     @Test
-    void shouldFindGenreById() {
-        when(genreRepository.findById(1L)).thenReturn(Optional.of(new Genre(1, "Fantasy")));
-        var result = genreService.findById(1L);
-        assertThat(result.getId()).isEqualTo(1);
-        assertThat(result.getName()).isEqualTo("Fantasy");
+    void shouldFindGenres() {
+        when(genreRepository.findById(1L)).thenReturn(Mono.just(new Genre(1L, "Fantasy")));
+        when(genreRepository.findAll()).thenReturn(Flux.just(new Genre(1L, "Fantasy"), new Genre(2L, "Drama")));
+
+        StepVerifier.create(genreService.findById(1L))
+                .assertNext(dto -> assertThat(dto.getName()).isEqualTo("Fantasy"))
+                .verifyComplete();
+        StepVerifier.create(genreService.findAll().map(GenreDto::getName))
+                .expectNext("Fantasy", "Drama")
+                .verifyComplete();
     }
 
     @Test
-    void shouldThrowWhenGenreIsNotFoundById() {
-        when(genreRepository.findById(42L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> genreService.findById(42L)).isInstanceOf(NotFoundException.class);
+    void shouldSignalMissingGenre() {
+        when(genreRepository.findById(42L)).thenReturn(Mono.empty());
+
+        StepVerifier.create(genreService.findById(42L))
+                .expectError(EntityNotFoundException.class)
+                .verify();
     }
 
     @Test
-    void shouldFindAllGenres() {
-        when(genreRepository.findAll()).thenReturn(List.of(new Genre(1, "Fantasy"), new Genre(2, "Drama")));
-        assertThat(genreService.findAll()).extracting("name").containsExactly("Fantasy", "Drama");
-        verify(genreRepository).findAll();
-    }
+    void shouldInsertUpdateAndDeleteGenre() {
+        Genre existing = new Genre(1L, "Fantasy");
+        when(genreRepository.save(new Genre(0L, "Fantasy"))).thenReturn(Mono.just(existing));
+        when(genreRepository.findById(1L)).thenReturn(Mono.just(existing));
+        when(genreRepository.save(existing)).thenReturn(Mono.just(existing));
+        when(genreRepository.deleteById(1L)).thenReturn(Mono.empty());
 
-    @Test
-    void shouldInsertGenre() {
-        when(genreRepository.save(new Genre(0, "Fantasy"))).thenReturn(new Genre(1, "Fantasy"));
-        var result = genreService.insert("Fantasy");
-        var genreCaptor = ArgumentCaptor.forClass(Genre.class);
-        verify(genreRepository).save(genreCaptor.capture());
-        assertThat(genreCaptor.getValue()).usingRecursiveComparison().isEqualTo(new Genre(0, "Fantasy"));
-        assertThat(result.getId()).isEqualTo(1);
-    }
+        StepVerifier.create(genreService.insert(Mono.just(new GenreDto(0L, "Fantasy"))))
+                .expectNext(new GenreDto(1L, "Fantasy"))
+                .verifyComplete();
+        StepVerifier.create(genreService.update(Mono.just(new GenreDto(1L, "Science fiction"))))
+                .assertNext(dto -> assertThat(dto.getName()).isEqualTo("Science fiction"))
+                .verifyComplete();
+        StepVerifier.create(genreService.deleteById(1L)).verifyComplete();
 
-    @Test
-    void shouldUpdateExistingGenre() {
-        var genre = new Genre(1, "Fantasy");
-        when(genreRepository.findById(1L)).thenReturn(Optional.of(genre));
-        when(genreRepository.save(genre)).thenReturn(genre);
-        var result = genreService.update(1L, "Science fiction");
-        assertThat(result.getName()).isEqualTo("Science fiction");
-        verify(genreRepository).save(genre);
-    }
-
-    @Test
-    void shouldThrowWhenUpdatingMissingGenre() {
-        when(genreRepository.findById(42L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> genreService.update(42L, "Fantasy")).isInstanceOf(NotFoundException.class);
-    }
-
-    @Test
-    void shouldDeleteGenreById() {
-        genreService.deleteById(1L);
         verify(genreRepository).deleteById(1L);
     }
 }
