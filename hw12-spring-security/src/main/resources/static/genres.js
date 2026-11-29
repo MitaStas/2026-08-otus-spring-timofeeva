@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', loadGenres);
 async function loadGenres() {
     const genresList = document.getElementById('genres-list');
     const template = document.getElementById('genre-row-template');
-    const response = await fetch('/api/genres');
+    const response = await csrfFetch('/api/genres');
     const genres = await response.json();
 
     genresList.replaceChildren();
@@ -22,7 +22,7 @@ async function createGenre(event) {
     clearGenreError();
 
     const input = document.getElementById('genre-name-input');
-    const response = await fetch('/api/genres', {
+    const response = await csrfFetch('/api/genres', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name: input.value})
@@ -40,7 +40,7 @@ async function updateGenre(button) {
     clearGenreError();
     const genreId = button.dataset.genreId;
     const name = button.closest('tr').querySelector('[data-genre-name]').value;
-    const response = await fetch(`/api/genres/${genreId}`, {
+    const response = await csrfFetch(`/api/genres/${genreId}`, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name: name})
@@ -55,7 +55,7 @@ async function updateGenre(button) {
 
 async function deleteGenre(button) {
     clearGenreError();
-    const response = await fetch(`/api/genres/${button.dataset.genreId}`, {method: 'DELETE'});
+    const response = await csrfFetch(`/api/genres/${button.dataset.genreId}`, {method: 'DELETE'});
     if (!response.ok) {
         showGenreError(await response.json());
         return;

@@ -123,6 +123,7 @@ class CommentServiceTest {
 
     @Test
     void shouldDeleteCommentById() {
+        when(commentRepository.deleteByIdAndBookId(1L, 1L)).thenReturn(1);
         commentService.deleteByIdAndBookId(1L, 1L);
         verify(commentRepository).deleteByIdAndBookId(1L, 1L);
     }

@@ -3,6 +3,9 @@ package ru.otus.hw.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import ru.otus.hw.config.SecurityConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WithMockUser
+@Import(SecurityConfig.class)
 @WebMvcTest(AuthorRestController.class)
 class AuthorRestControllerTest {
 
@@ -60,7 +66,7 @@ class AuthorRestControllerTest {
     @Test
     void shouldCreateAuthor() throws Exception {
         when(authorService.insert(anyString())).thenReturn(author());
-        mockMvc.perform(post("/api/authors")
+        mockMvc.perform(post("/api/authors").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"fullName":"Author"}
@@ -72,7 +78,7 @@ class AuthorRestControllerTest {
 
     @Test
     void shouldReturnValidationErrorWhenAuthorNameIsBlank() throws Exception {
-        mockMvc.perform(post("/api/authors")
+        mockMvc.perform(post("/api/authors").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"fullName":""}
@@ -84,7 +90,7 @@ class AuthorRestControllerTest {
     @Test
     void shouldUpdateAuthor() throws Exception {
         when(authorService.update(1L, "New Author")).thenReturn(new Author(1L, "New Author"));
-        mockMvc.perform(put("/api/authors/{id}", 1)
+        mockMvc.perform(put("/api/authors/{id}", 1).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"fullName":"New Author"}
@@ -96,7 +102,7 @@ class AuthorRestControllerTest {
 
     @Test
     void shouldDeleteAuthor() throws Exception {
-        mockMvc.perform(delete("/api/authors/{id}", 1))
+        mockMvc.perform(delete("/api/authors/{id}", 1).with(csrf()))
                 .andExpect(status().isNoContent());
         verify(authorService).deleteById(1L);
     }
@@ -104,7 +110,7 @@ class AuthorRestControllerTest {
     @Test
     void shouldReturnConflictWhenAuthorCannotBeDeleted() throws Exception {
         doThrow(new DataIntegrityViolationException("In use")).when(authorService).deleteById(1L);
-        mockMvc.perform(delete("/api/authors/{id}", 1))
+        mockMvc.perform(delete("/api/authors/{id}", 1).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().json(asJson(Map.of("error",
                         "Невозможно удалить сущность: она используется в одной или нескольких книгах"))));

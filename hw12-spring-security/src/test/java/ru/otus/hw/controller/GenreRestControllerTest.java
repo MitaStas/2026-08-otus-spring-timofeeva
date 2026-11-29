@@ -3,6 +3,9 @@ package ru.otus.hw.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import ru.otus.hw.config.SecurityConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,6 +21,7 @@ import java.util.Map;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,6 +30,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WithMockUser
+@Import(SecurityConfig.class)
 @WebMvcTest(GenreRestController.class)
 class GenreRestControllerTest {
 
@@ -57,7 +63,7 @@ class GenreRestControllerTest {
     @Test
     void shouldCreateGenre() throws Exception {
         when(genreService.insert("Genre")).thenReturn(genre());
-        mockMvc.perform(post("/api/genres")
+        mockMvc.perform(post("/api/genres").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"name":"Genre"}
@@ -69,7 +75,7 @@ class GenreRestControllerTest {
 
     @Test
     void shouldReturnValidationErrorWhenGenreNameIsBlank() throws Exception {
-        mockMvc.perform(post("/api/genres")
+        mockMvc.perform(post("/api/genres").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"name":""}
@@ -81,7 +87,7 @@ class GenreRestControllerTest {
     @Test
     void shouldUpdateGenre() throws Exception {
         when(genreService.update(1L, "New Genre")).thenReturn(new GenreDto(1L, "New Genre"));
-        mockMvc.perform(put("/api/genres/{id}", 1)
+        mockMvc.perform(put("/api/genres/{id}", 1).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"name":"New Genre"}
@@ -93,7 +99,7 @@ class GenreRestControllerTest {
 
     @Test
     void shouldDeleteGenre() throws Exception {
-        mockMvc.perform(delete("/api/genres/{id}", 1))
+        mockMvc.perform(delete("/api/genres/{id}", 1).with(csrf()))
                 .andExpect(status().isNoContent());
 
         verify(genreService).deleteById(1L);
@@ -102,7 +108,7 @@ class GenreRestControllerTest {
     @Test
     void shouldReturnConflictWhenGenreCannotBeDeleted() throws Exception {
         doThrow(new DataIntegrityViolationException("In use")).when(genreService).deleteById(1L);
-        mockMvc.perform(delete("/api/genres/{id}", 1))
+        mockMvc.perform(delete("/api/genres/{id}", 1).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().json(asJson(Map.of("error",
                         "Невозможно удалить сущность: она используется в одной или нескольких книгах"))));

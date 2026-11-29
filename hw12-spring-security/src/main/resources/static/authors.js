@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', loadAuthors);
 async function loadAuthors() {
     const authorsList = document.getElementById('authors-list');
     const template = document.getElementById('author-row-template');
-    const response = await fetch('/api/authors');
+    const response = await csrfFetch('/api/authors');
     const authors = await response.json();
 
     authorsList.replaceChildren();
@@ -22,7 +22,7 @@ async function createAuthor(event) {
     clearAuthorError();
 
     const input = document.getElementById('author-full-name-input');
-    const response = await fetch('/api/authors', {
+    const response = await csrfFetch('/api/authors', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({fullName: input.value})
@@ -40,7 +40,7 @@ async function updateAuthor(button) {
     clearAuthorError();
     const authorId = button.dataset.authorId;
     const fullName = button.closest('tr').querySelector('[data-author-full-name]').value;
-    const response = await fetch(`/api/authors/${authorId}`, {
+    const response = await csrfFetch(`/api/authors/${authorId}`, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({fullName: fullName})
@@ -55,7 +55,7 @@ async function updateAuthor(button) {
 
 async function deleteAuthor(button) {
     clearAuthorError();
-    const response = await fetch(`/api/authors/${button.dataset.authorId}`, {method: 'DELETE'});
+    const response = await csrfFetch(`/api/authors/${button.dataset.authorId}`, {method: 'DELETE'});
     if (!response.ok) {
         showAuthorError(await response.json());
         return;

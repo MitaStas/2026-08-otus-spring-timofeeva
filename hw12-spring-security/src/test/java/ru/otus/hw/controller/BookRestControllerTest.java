@@ -2,6 +2,9 @@ package ru.otus.hw.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import ru.otus.hw.config.SecurityConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -15,6 +18,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +27,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WithMockUser
+@Import(SecurityConfig.class)
 @WebMvcTest(BookRestController.class)
 class BookRestControllerTest {
 
@@ -61,7 +67,7 @@ class BookRestControllerTest {
     void shouldCreateBook() throws Exception {
         var book = new BookCreateDto("Book", 2L, List.of(3L));
         when(bookService.insert(any())).thenReturn(book());
-        mockMvc.perform(post("/api/books")
+        mockMvc.perform(post("/api/books").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(book)))
                 .andExpect(status().isCreated())
@@ -71,7 +77,7 @@ class BookRestControllerTest {
 
     @Test
     void shouldReturnValidationErrorsWhenCreatingBook() throws Exception {
-        mockMvc.perform(post("/api/books")
+        mockMvc.perform(post("/api/books").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"title":"Book","genreIds":[3]}
@@ -84,7 +90,7 @@ class BookRestControllerTest {
     void shouldUpdateBook() throws Exception {
         var book = new BookUpdateDto(100L, "Book", 2L, List.of(3L));
         when(bookService.update(any())).thenReturn(book());
-        mockMvc.perform(put("/api/books/{id}", 1)
+        mockMvc.perform(put("/api/books/{id}", 1).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(book)))
                 .andExpect(status().isOk())
@@ -95,7 +101,7 @@ class BookRestControllerTest {
 
     @Test
     void shouldReturnValidationErrorsWhenUpdatingBook() throws Exception {
-        mockMvc.perform(put("/api/books/{id}", 1)
+        mockMvc.perform(put("/api/books/{id}", 1).with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {"title":"Book","genreIds":[3]}
@@ -107,7 +113,7 @@ class BookRestControllerTest {
     @Test
     void shouldReturnValidationErrorsWhenEmptyTitle() throws Exception {
         var book = new BookCreateDto( "", 2L, List.of(3L));
-        mockMvc.perform(post("/api/books")
+        mockMvc.perform(post("/api/books").with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(book)))
                 .andExpect(status().isBadRequest())
@@ -116,7 +122,7 @@ class BookRestControllerTest {
 
     @Test
     void shouldDeleteBook() throws Exception {
-        mockMvc.perform(delete("/api/books/{id}", 1))
+        mockMvc.perform(delete("/api/books/{id}", 1).with(csrf()))
                 .andExpect(status().isNoContent());
         verify(bookService).deleteById(1L);
     }

@@ -4,6 +4,9 @@
     <meta charset="UTF-8"/>
     <title>Список книг</title>
     <link rel="stylesheet" href="/styles.css"/>
+    <meta name="_csrf" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
+    <script src="/csrf.js" defer></script>
     <script src="/books.js" defer></script>
 </head>
 <body>

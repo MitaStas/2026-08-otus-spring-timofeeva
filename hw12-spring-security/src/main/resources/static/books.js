@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadBooks() {
     const booksList = document.getElementById('books-list');
     const template = document.getElementById('book-row-template');
-    const response = await fetch('/api/books');
+    const response = await csrfFetch('/api/books');
     const books = await response.json();
 
     booksList.replaceChildren();
@@ -35,7 +35,7 @@ async function deleteBook(event) {
     if (bookId === undefined) {
         return;
     }
-    const response = await fetch(`/api/books/${bookId}`, {method: 'DELETE'});
+    const response = await csrfFetch(`/api/books/${bookId}`, {method: 'DELETE'});
     if (response.ok) {
         loadBooks();
     }
@@ -66,12 +66,12 @@ async function loadEditBookPage() {
 }
 
 async function getJson(url) {
-    const response = await fetch(url);
+    const response = await csrfFetch(url);
     return response.json();
 }
 
 async function getBook(bookId) {
-    const response = await fetch(`/api/books/${bookId}`);
+    const response = await csrfFetch(`/api/books/${bookId}`);
     if (response.ok) {
         return response.json();
     }
@@ -119,7 +119,7 @@ async function saveBook(event) {
     };
     const url = id === 0 ? '/api/books' : `/api/books/${id}`;
     const method = id === 0 ? 'POST' : 'PUT';
-    const response = await fetch(url, {
+    const response = await csrfFetch(url, {
         method: method,
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(book)
@@ -153,7 +153,7 @@ async function addComment(event) {
     event.preventDefault();
     const bookId = document.getElementById('comment-book-id').value;
     const textInput = document.getElementById('comment-text-input');
-    const response = await fetch(`/api/books/${bookId}/comments`, {
+    const response = await csrfFetch(`/api/books/${bookId}/comments`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({text: textInput.value})
@@ -168,7 +168,7 @@ async function addComment(event) {
 async function deleteComment(button) {
     const commentId = button.dataset.commentId;
     const bookId = document.getElementById('comment-book-id').value;
-    const response = await fetch(`/api/books/${bookId}/comments/${commentId}`, {method: 'DELETE'});
+    const response = await csrfFetch(`/api/books/${bookId}/comments/${commentId}`, {method: 'DELETE'});
     if (!response.ok) {
         return;
     }
